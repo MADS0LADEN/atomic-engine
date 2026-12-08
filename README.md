@@ -61,6 +61,33 @@ Put the downloaded GGUF in your `Models` directory under your home folder, or ch
 
 The CUDA worker detects the embedded MTP draft when available, chooses prompt batch sizes and adapts expert placement to memory pressure. Leave the expert RAM budget on Auto to start. Add `--no-draft` to disable MTP. See [CUDA settings](docs/QWEN4_POLY.md#automatic-cuda-settings) for manual controls.
 
+### Qwen4 on AMD HIP (ROCm) with MTP
+
+**Linux (AMD RDNA2/RDNA3/RDNA4).** Install CMake 3.24 or newer, Ninja, and ROCm/HIP (for example `/opt/rocm` on Arch/Omarchy or Ubuntu). Set `CMAKE_HIP_ARCHITECTURES` to your GPU target (such as `gfx1100` for RX 7900 XT/XTX or `gfx1201` for RX 9070/9070 XT):
+
+```sh
+cmake -S engine -B build/qwen4-hip -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH=/opt/rocm \
+  -DCMAKE_HIP_COMPILER=/opt/rocm/lib/llvm/bin/clang++ \
+  -DCMAKE_HIP_ARCHITECTURES=gfx1100 \
+  -DSTRATA_ENABLE_HIP=ON \
+  -DSTRATA_BUILD_POLY=ON
+cmake --build build/qwen4-hip --target strata-poly -j 8
+```
+
+Run the native worker directly:
+
+```sh
+./build/qwen4-hip/strata-poly --serve --model "$HOME/Models/Qwen4-35B-A3B-AD-IQ3_S.gguf" --max-context 33792
+```
+
+Or use the setup wrapper to download weights and launch the OpenAI/Anthropic HTTP server on `http://127.0.0.1:8080/v1`:
+
+```sh
+python3 terminal/setup.py --family qwen4-poly --qwen4-hip-fast --model AD-IQ3_S --context 33792
+```
+
 ### Qwen4 on Metal with MTP
 
 **Apple Silicon.** Install the Xcode command line tools and CMake 3.24 or later. Extract [Apple's metal-cpp headers](https://developer.apple.com/metal/cpp/) to `~/metal-cpp`, so that `~/metal-cpp/Metal/Metal.hpp` exists.

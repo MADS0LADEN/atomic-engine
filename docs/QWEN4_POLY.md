@@ -6,9 +6,10 @@ conversations. They can read the same weights. Setup gives Poly its own tokenize
 expert profile and launch configuration.
 
 For the local OpenAI API with MTP, use the [optional setup scripts](../README.md#optional-setup-scripts-and-openai-api).
-Setup accepts `--qwen4-metal-fast` on Apple Silicon and `--qwen4-cuda-fast` on
-NVIDIA. Either option selects `qwen4-poly` and enables embedded MTP unless
-you explicitly turn it off. Ordinary CUDA setup lets the worker detect the draft block.
+Setup accepts `--qwen4-metal-fast` on Apple Silicon, `--qwen4-cuda-fast` on
+NVIDIA, and `--qwen4-hip-fast` on AMD ROCm/HIP. Any of those options selects
+`qwen4-poly` and enables embedded MTP unless you explicitly turn it off.
+Ordinary CUDA and HIP setups let the worker detect the draft block.
 Ordinary Metal setup keeps MTP off.
 
 ```sh
@@ -21,7 +22,7 @@ AD-Q5_K_M, AD-Q6_K and Q8_0. Keep both numbered Q8 files together. Directory che
 eight. See the benchmark results for the files actually run.
 
 The local server accepts OpenAI chat requests at `/v1/chat/completions` and Anthropic requests at
-`/v1/messages`. It serves one request at a time. Image input, external draft models, HIP and
+`/v1/messages`. It serves one request at a time. Image input, external draft models and
 multiple GPUs are outside this port.
 
 <a id="automatic-windows-cuda-settings-for-iq2"></a>

@@ -2,7 +2,7 @@
 // ggml ops it builds.  Where a kernel takes several tokens, blockIdx.y is the token unless it says otherwise.
 #include "strata/poly/kernels.hpp"
 #include "bell.cuh"
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL)
+#if !defined(STRATA_GPU_METAL)
 #define STRATA_Q81_FASTMATH_DIV
 #include "strata/kernels/q8_1_finite.hpp"
 #undef STRATA_Q81_FASTMATH_DIV
@@ -5464,7 +5464,7 @@ bool gdn_mma_step(float* qkv, float* alpha, float* beta, const float* dt, const 
 }
 #endif
 
-#if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL)
+#if !defined(STRATA_GPU_METAL)
 namespace {
 // Write the same 36 bytes as native_quantize_q8_1. Keep Poly's IEEE
 // activations and use Strata's fast division only for the quantizer.

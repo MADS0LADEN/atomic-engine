@@ -573,7 +573,7 @@ void gdn_step(float* qkv, float* alpha, float* beta, const float* dt, const floa
               float norm_eps, void* stream, float* snap = nullptr, size_t stride = 0, unsigned snaps = 0,
               bool sigmoid_gate = false);
 
-#if !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+#if !defined(STRATA_GPU_METAL)
 // Qwen4 only. One or two rows, optionally checkpointing the first.
 void qwen4_gdn_decode(const float* proj, float* past, const float* conv, float* qkv,
                       float* alpha, float* beta, const float* dt, const float* a, float* state,

@@ -2329,6 +2329,9 @@ void usage() {
                          "--metal-memory legacy|balanced (default balanced)\n"
                          "  --qwen4-metal-fast     incremental expert buffers, spin polling and automatic placement\n"
                          "                         (ignores STRATA_FREEZE_EXPERTS and STRATA_GPU_EXPERTS)\n");
+#elif defined(STRATA_POLY_QWEN4) && defined(STRATA_USE_HIP)
+    std::fprintf(stderr, "  --qwen4-hip-fast       Qwen4 HIP fast path and live expert placement\n"
+                         "                         (alias: --qwen4-cuda-fast; ignores STRATA_FREEZE_EXPERTS and STRATA_GPU_EXPERTS)\n");
 #elif defined(STRATA_POLY_QWEN4)
     std::fprintf(stderr, "  --qwen4-cuda-fast      Qwen4 CUDA kernel defaults and live expert placement\n"
                          "                         (ignores STRATA_FREEZE_EXPERTS and STRATA_GPU_EXPERTS)\n");
@@ -2567,7 +2570,7 @@ int main(int argc, char** argv) {
         if (a == "--model") o.model = val();
         else if (a == "--serve") want_serve = true;
 #if defined(STRATA_POLY_QWEN4) && !defined(STRATA_GPU_METAL)
-        else if (a == "--qwen4-cuda-fast") o.qwen4_cuda_fast = true;
+        else if (a == "--qwen4-cuda-fast" || a == "--qwen4-hip-fast") o.qwen4_cuda_fast = true;
 #endif
 #if defined(STRATA_GPU_METAL)
         else if (a == "--qwen4-metal-fast") o.qwen4_metal_fast = true;

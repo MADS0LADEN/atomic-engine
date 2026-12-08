@@ -38,14 +38,14 @@ class Qwen4Poly(unittest.TestCase):
         self.assertIs(setup.qwen4_poly_draft(True, None, cuda=False), False)
 
     def test_fast_setup(self):
-        for backend in ("cuda", "metal"):
+        for backend in ("cuda", "hip", "metal"):
             for mtp in (None, "off"):
                 a = Namespace(family=None, backend=None, model="AD-IQ3_S", context=12345,
                               host=None, mtp=mtp, **{f"qwen4_{backend}_fast": True})
                 setup.qwen4_fast_setup(ArgumentParser(), a, backend)
                 self.assertEqual((a.family, a.mtp, a.host), ("qwen4-poly", mtp or "on", "127.0.0.1"))
                 self.assertEqual((a.model, a.context), ("AD-IQ3_S", 12345))
-                self.assertEqual(a.backend, "cuda" if backend == "cuda" else None)
+                self.assertEqual(a.backend, backend if backend in ("cuda", "hip") else None)
 
     def test_fast_setup_is_opt_in(self):
         a = Namespace(family="qwen4", mtp=None)

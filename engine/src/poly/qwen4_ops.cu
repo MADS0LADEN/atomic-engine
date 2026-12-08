@@ -4,10 +4,18 @@
 #include <cstring>
 namespace strata::poly::q4_device {
 #include "../../metal/src/poly/qwen4.metal"
-#if !defined(STRATA_USE_HIP)
 __global__ void ple_rows(Q4Args a) {
     unsigned i = blockIdx.x * blockDim.x + threadIdx.x;
     unsigned t = i / 8192, j = i % 8192;
+#if defined(STRATA_USE_HIP)
+    // Match the serial HIP recurrence (source-order accumulation in q4_op).
+    float sum = a.w[j * 4 + 3] * a.y[i];
+    for (unsigned k = 0; k < 3; ++k) {
+        unsigned r = t + 3 * k;
+        float x = r < 9 ? a.u[r * 8192 + j] : a.y[(r - 9) * 8192 + j];
+        sum += a.w[j * 4 + k] * x;
+    }
+#else
     // Match the serial CUDA recurrence: round the oldest tap first,
     // then accumulate the current sample and the other two taps with FMA.
     const float oldest = t < 9 ? a.u[i] : a.y[i - 9 * 8192];
@@ -18,6 +26,7 @@ __global__ void ple_rows(Q4Args a) {
         float x = r < 9 ? a.u[r * 8192 + j] : a.y[(r - 9) * 8192 + j];
         sum = __fmaf_rn(a.w[j * 4 + k], x, sum);
     }
+#endif
     a.x[i] += a.z[i] + sum / (1.f + exp(-sum));
 }
 
@@ -45,14 +54,11 @@ __global__ void score_tile(Q4Args a) {
         if (!lane) a.z[t * a.stride + pool] = score;
     }
 }
-
-#endif
 }
 void strata::poly::q4_run(void* stream, unsigned groups, Q4Args a) {
     q4_device::Q4Args args;
     static_assert(sizeof(args) == sizeof(a));
     std::memcpy(&args, &a, sizeof(a));
-#if !defined(STRATA_USE_HIP)
     auto st = static_cast<cudaStream_t>(stream);
     if (a.op == Q4Op::PleConv && a.n >= 9) {
         q4_device::ple_rows<<<32 * a.n, 256, 0, st>>>(args);
@@ -62,11 +68,9 @@ void strata::poly::q4_run(void* stream, unsigned groups, Q4Args a) {
         q4_device::score_tile<<<((a.n + 3) / 4) * ((a.stride + 7) / 8), 256, 0, st>>>(args);
         return;
     }
-#endif
-    q4_device::q4_op<<<groups, 256, 0, static_cast<cudaStream_t>(stream)>>>(args);
+    q4_device::q4_op<<<groups, 256, 0, st>>>(args);
 }
 
-#if !defined(STRATA_USE_HIP)
 namespace strata::poly {
 // Match moe_sum, mul_sigmoid and Inject, including the rounding boundary
 // after scaling the shared expert. Only the residual survives this layer.
@@ -130,11 +134,38 @@ void q4_plan_pair(void* stream, Q4PairPlan* plan, const void* const* slots, cons
     plan_pair<<<1, 32, 0, static_cast<cudaStream_t>(stream)>>>(plan, slots, ids, entries);
 }
 } // namespace strata::poly
-#endif
 
 #if !defined(STRATA_USE_HIP)
 #include <cub/block/block_scan.cuh>
+#endif
 namespace strata::poly {
+#if defined(STRATA_USE_HIP)
+struct Wave32BlockScan256 {
+    struct TempStorage {
+        int totals[8];
+    };
+    TempStorage& temp;
+    __device__ __forceinline__ explicit Wave32BlockScan256(TempStorage& t) : temp(t) {}
+    __device__ __forceinline__ void ExclusiveSum(int val, int& out) {
+        const int lane = threadIdx.x & 31;
+        const int warp = threadIdx.x >> 5;
+        int s = val;
+#pragma unroll
+        for (int offset = 1; offset < 32; offset <<= 1) {
+            const int n = __shfl_up_sync(0xffffffffu, s, offset);
+            if (lane >= offset) s += n;
+        }
+        const int excl = s - val;
+        if (lane == 31) temp.totals[warp] = s;
+        __syncthreads();
+        int prefix = 0;
+        for (int w = 0; w < warp; ++w) prefix += temp.totals[w];
+        __syncthreads();
+        out = excl + prefix;
+    }
+};
+#endif
+
 static __global__ void identity_pages(int* pages, int n) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < n) pages[i] = i;
@@ -149,7 +180,11 @@ void q4_pages(void* stream, int* pages, int n) {
 // Strata's attention consumes ascending cell IDs and the live count per row.
 static __global__ void compact_cells(const float* scores, int stride, const long long* live, int pos,
                                      int* ids, int* steps) {
+#if defined(STRATA_USE_HIP)
+    using Scan = Wave32BlockScan256;
+#else
     using Scan = cub::BlockScan<int, 256>;
+#endif
     __shared__ typename Scan::TempStorage temp;
     __shared__ int hist[256], digit, remaining;
     int i = threadIdx.x, row = blockIdx.x;
@@ -216,4 +251,3 @@ void q4_cells(void* stream, const float* scores, int stride, const long long* li
     compact_cells<<<n, 256, 0, static_cast<cudaStream_t>(stream)>>>(scores, stride, live, pos, ids, steps);
 }
 } // namespace strata::poly
-#endif

@@ -135,7 +135,6 @@ inline void q4_run(void* stream, unsigned groups, Q4Args a) {
 #else
 namespace strata::poly {
 void q4_run(void* stream, unsigned groups, Q4Args a);
-#if !defined(STRATA_USE_HIP)
 void q4_combine(void* stream, const float* experts, const float* weights, const float* shared,
                 const float* gate, const float* inject, float* residual, int n);
 void q4_pages(void* stream, int* pages, int n);
@@ -146,6 +145,5 @@ struct Q4PairPlan {
     int count, start[17], dst[16], token[16];
 };
 void q4_plan_pair(void* stream, Q4PairPlan* plan, const void* const* slots, const int* ids, int entries);
-#endif
 } // namespace strata::poly
 #endif

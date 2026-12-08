@@ -223,29 +223,6 @@ if(STRATA_BUILD_POLY AND STRATA_NATIVE_EXPERTS AND (STRATA_ENABLE_CUDA OR STRATA
                             src/poly/gemma4.cpp src/poly/deepseek4.cpp src/poly/lfm2moe.cpp src/poly/flint.cpp
                             src/poly/kolibri1.cpp src/poly/laguna.cpp src/poly/inkling2.cpp src/poly/inkling2_pictures.cpp src/poly/inkling2.cu src/poly/cpu_experts.cpp src/poly/kernels.cu src/poly/kernels_dsv4.cu
                             src/poly/spill.cpp src/core/conversation_memory.cpp src/core/conversation_file.cpp)
-  if(NOT STRATA_ENABLE_HIP)
-    target_sources(strata-poly PRIVATE src/poly/qwen4.cpp src/poly/qwen4_ops.cu)
-    target_compile_definitions(strata-poly PRIVATE STRATA_POLY_QWEN4)
-    # The shared kernels retain the selected geometry. Only Poly's Qwen4
-    # reader needs the 35B mixer and sparse attention alongside them.
-    if(STRATA_GEOMETRY STREQUAL "q4_lite" AND NOT STRATA_GEOMETRY_FILE)
-      target_compile_definitions(strata-poly PRIVATE STRATA_POLY_USE_MAIN_QWEN4_KERNELS)
-    else()
-      target_sources(strata_kernels PRIVATE src/kernels/cuda/qwen4_fused_gr.cu
-                                            src/kernels/cuda/qwen4_qsa_decode_attn.cu
-                                            src/kernels/cuda/qwen4_qsa_prompt_attn.cu)
-    endif()
-    if(STRATA_GEOMETRY STREQUAL "q4_lite")
-      add_executable(poly_qwen4_cells_test EXCLUDE_FROM_ALL src/poly/qwen4_cells_test.cpp src/poly/qwen4_ops.cu)
-      target_include_directories(poly_qwen4_cells_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories})
-      target_link_libraries(poly_qwen4_cells_test PRIVATE strata_kernels CUDA::cudart)
-      add_executable(poly_qwen4_gdn_test EXCLUDE_FROM_ALL src/poly/qwen4_gdn_test.cpp src/poly/kernels.cu)
-      target_include_directories(poly_qwen4_gdn_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories})
-      target_link_libraries(poly_qwen4_gdn_test PRIVATE strata_poly_mmq strata_kernels strata_spec strata_quant
-                            ${_strata_gpu_blas_target} CUDA::cudart CUDA::cuda_driver Threads::Threads)
-    endif()
-  endif()
-  target_include_directories(strata-poly PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories})
   # the driver's virtual memory calls: the attention caches grow with the conversation; on HIP they are HIP's
   # memory management calls, which the HIP runtime itself provides (hip_compat/cuda.h)
   if(STRATA_ENABLE_HIP)
@@ -253,6 +230,33 @@ if(STRATA_BUILD_POLY AND STRATA_NATIVE_EXPERTS AND (STRATA_ENABLE_CUDA OR STRATA
   else()
     set(_strata_poly_driver CUDA::cuda_driver)
   endif()
+  target_sources(strata-poly PRIVATE src/poly/qwen4.cpp src/poly/qwen4_ops.cu)
+  target_compile_definitions(strata-poly PRIVATE STRATA_POLY_QWEN4)
+  # The shared kernels retain the selected geometry. Only Poly's Qwen4
+  # reader needs the 35B mixer and sparse attention alongside them.
+  if(STRATA_GEOMETRY STREQUAL "q4_lite" AND NOT STRATA_GEOMETRY_FILE)
+    target_compile_definitions(strata-poly PRIVATE STRATA_POLY_USE_MAIN_QWEN4_KERNELS)
+  else()
+    target_sources(strata_kernels PRIVATE src/kernels/cuda/qwen4_fused_gr.cu
+                                          src/kernels/cuda/qwen4_qsa_decode_attn.cu
+                                          src/kernels/cuda/qwen4_qsa_prompt_attn.cu)
+  endif()
+  if(STRATA_GEOMETRY STREQUAL "q4_lite" OR STRATA_ENABLE_HIP)
+    add_executable(poly_qwen4_cells_test EXCLUDE_FROM_ALL src/poly/qwen4_cells_test.cpp src/poly/qwen4_ops.cu)
+    target_include_directories(poly_qwen4_cells_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories})
+    target_link_libraries(poly_qwen4_cells_test PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+    add_executable(poly_qwen4_gdn_test EXCLUDE_FROM_ALL src/poly/qwen4_gdn_test.cpp src/poly/kernels.cu)
+    target_include_directories(poly_qwen4_gdn_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories})
+    target_link_libraries(poly_qwen4_gdn_test PRIVATE strata_poly_mmq strata_kernels strata_spec strata_quant
+                          ${_strata_gpu_blas_target} ${_strata_gpu_runtime_target} ${_strata_poly_driver} Threads::Threads)
+    add_executable(poly_qwen4_hip_parity_test EXCLUDE_FROM_ALL src/poly/qwen4_hip_parity_test.cpp src/poly/qwen4_ops.cu)
+    if(STRATA_GEOMETRY STREQUAL "q4_lite" AND NOT STRATA_GEOMETRY_FILE)
+      target_compile_definitions(poly_qwen4_hip_parity_test PRIVATE STRATA_POLY_USE_MAIN_QWEN4_KERNELS)
+    endif()
+    target_include_directories(poly_qwen4_hip_parity_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories})
+    target_link_libraries(poly_qwen4_hip_parity_test PRIVATE strata_kernels ${_strata_gpu_runtime_target})
+  endif()
+  target_include_directories(strata-poly PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${_strata_gpu_include_directories})
   target_link_libraries(strata-poly PRIVATE strata_poly_mmq strata_kernels strata_spec strata_quant
                                            ${_strata_gpu_blas_target} ${_strata_gpu_runtime_target}
                                            ${_strata_poly_driver}

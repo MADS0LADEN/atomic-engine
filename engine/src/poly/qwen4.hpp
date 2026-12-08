@@ -5,7 +5,7 @@ namespace strata::poly {
 class Qwen4 final : public Qwen35 {
   public:
     ~Qwen4() override;
-#if !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+#if !defined(STRATA_GPU_METAL)
     static bool cuda_defaults(const Shards&, Options&);
     static void seed_profile(std::vector<int64_t>& counts, size_t layers);
 #endif
@@ -98,7 +98,7 @@ class Qwen4 final : public Qwen35 {
         return pass_replay_ && draft_;
 #endif
     }
-#if !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+#if !defined(STRATA_GPU_METAL)
     bool paired_products(const Layer&, int, int, const void* const*) override;
     unsigned traced_groups_ = 0;
     void* pair_plan_ = nullptr;
@@ -117,7 +117,7 @@ class Qwen4 final : public Qwen35 {
     bool replay_head(int il, int n) const override;
     int head_key(int il, int n) const override;
     bool group_pairs_ = false;
-#if !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+#if !defined(STRATA_GPU_METAL)
     float* history_ = nullptr;
     bool staged_ = false;
     void reset_call() override { staged_ = false; } // Layer-major reads bypass begin_eval.

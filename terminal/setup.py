@@ -1376,7 +1376,7 @@ FAMILIES = {
 # tokenizer, profile and run configuration under a separate tag.
 FAMILIES["qwen4-poly"] = {
     **{k: FAMILIES["qwen4"][k] for k in ("title", "by", "hf", "file", "shards", "sha256", "license")},
-    "about": "Experimental text inference with embedded MTP on Metal or CUDA",
+    "about": "Experimental text inference with embedded MTP on Metal, CUDA or AMD HIP",
     "engine": "poly", "tag": "qwen4-poly-", "name": "qwen4-35b-a3b-poly",
     "experimental": True, "windows": True, "vision": False, "one_card": True, "one_request": True,
     "row_bytes": 33792,
@@ -1401,10 +1401,10 @@ def qwen4_fast_setup(parser, a, backend):
         return
     if a.family not in (None, "qwen4-poly"):
         parser.error(f"--qwen4-{backend}-fast requires --family qwen4-poly")
-    if backend == "cuda":
-        if a.backend not in (None, "cuda"):
-            parser.error("--qwen4-cuda-fast requires CUDA")
-        a.backend = "cuda"
+    if backend in ("cuda", "hip"):
+        if a.backend not in (None, backend):
+            parser.error(f"--qwen4-{backend}-fast requires {backend.upper()}")
+        a.backend = backend
     a.family = "qwen4-poly"
     if a.mtp is None:
         a.mtp = "on"
@@ -11138,7 +11138,7 @@ def poly_setup(a, family, gpu, hip, cuda_tk, multi, ram, data, elsewhere, port, 
 
     draft_choice = poly_draft_on(a, [cfg_path, earlier])
     if family == "qwen4-poly":
-        draft_choice = qwen4_poly_draft(draft_choice, a.mtp, sys.platform != "darwin" and not hip)
+        draft_choice = qwen4_poly_draft(draft_choice, a.mtp, sys.platform != "darwin")
     eff_parallel = (a.parallel if a.parallel >= 2 else 1) if a.parallel is not None else (
         1 if fam.get("one_request") is True else poly_saved_parallel([cfg_path, earlier]))
     # Inkling 2's DSpark drafter runs on one NVIDIA card or a Mac, one sequence at a time: skip it automatically on AMD
@@ -11315,7 +11315,9 @@ def poly_setup(a, family, gpu, hip, cuda_tk, multi, ram, data, elsewhere, port, 
     args = ["--model", str(gguf), "--max-context", str(ctx), "--expert-profile", str(profile)]
     if family == "qwen4-poly":
         args += qwen4_poly_args(draft_choice, a.ple_io)
-        if getattr(a, "qwen4_cuda_fast", False):
+        if getattr(a, "qwen4_hip_fast", False):
+            args.append("--qwen4-hip-fast")
+        elif getattr(a, "qwen4_cuda_fast", False):
             args.append("--qwen4-cuda-fast")
     if draft:
         args += ["--draft-model", str(draft)]
@@ -13329,6 +13331,7 @@ def main() -> int:
                     help="VRAM in MiB the engine leaves free for other programs (a game, another model; the engine's "
                          "default: 700); the expert cache takes that much less")
     ap.add_argument("--qwen4-cuda-fast", action="store_true", help="run Qwen4 Poly with CUDA optimizations and embedded MTP (disable with --mtp off)")
+    ap.add_argument("--qwen4-hip-fast", action="store_true", help="run Qwen4 Poly with AMD HIP optimizations and embedded MTP (disable with --mtp off)")
     ap.add_argument("--ple-io", choices=["auto", "mmap", "ram"], default="auto", help="Qwen4 Poly token table residency")
     ap.add_argument("--mtp", choices=["on", "off"],
                     help="the draft layer (MTP): off starts the model without it, which frees about 1 GB of graphics memory "
@@ -13374,6 +13377,7 @@ def main() -> int:
     ap.add_argument("--skip-build", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
     qwen4_fast_setup(ap, a, "cuda")
+    qwen4_fast_setup(ap, a, "hip")
     a._custom_gguf_shards = None                      # set by --custom-gguf; None means "not using your own file"
     if a.output == "jsonl":
         jsonl_start()
@@ -13859,8 +13863,8 @@ def main() -> int:
     if fam.get("license"):
         say(f"  Its license: {fam['license']}")
     if family == "qwen4-poly":
-        if hip or multi or a.backend == "sycl" or getattr(a, "drafter", None) == "dflash2":
-            fail("Qwen4 Poly needs one CUDA or Metal device and supports only the embedded draft")
+        if multi or a.backend == "sycl" or getattr(a, "drafter", None) == "dflash2":
+            fail("Qwen4 Poly needs one CUDA, HIP or Metal device and supports only the embedded draft")
         a.build = True
     if fam.get("engine") == "poly":                     # another engine: its own questions and steps
         return poly_setup(a, family, gpu, hip, cuda_tk, multi, ram, data, elsewhere, port, adopted)

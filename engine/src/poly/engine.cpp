@@ -2830,7 +2830,7 @@ std::unique_ptr<Engine> Engine::open(const Options& o) {
     }
     if (starts.empty()) {
         std::unique_ptr<Engine> engine = make();
-#if defined(STRATA_POLY_QWEN4) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+#if defined(STRATA_POLY_QWEN4) && !defined(STRATA_GPU_METAL)
         if (name == "qwen4exp") {
             Options configured = o;
             engine->qwen4_auto_cuda_ = Qwen4::cuda_defaults(file, configured);
@@ -4540,7 +4540,7 @@ void Engine::load(const Options& o) {
     if (block_guess_) std::fprintf(stderr, "strata-poly: STRATA_BLOCK_GUESS: the model guesses its own blocks\n");
     alloc();
     if (!opt_.profile.empty()) read_profile(opt_.profile, (int) layers_.size(), n_expert_, prior_);
-#if defined(STRATA_POLY_QWEN4) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+#if defined(STRATA_POLY_QWEN4) && !defined(STRATA_GPU_METAL)
     if (qwen4_auto_cuda_ && prior_.empty() && (layers_.size() == 40 || layers_.size() == 41) && n_expert_ == 256)
         Qwen4::seed_profile(prior_, layers_.size());
 #endif
@@ -4832,17 +4832,23 @@ void Engine::load(const Options& o) {
             for (size_t s = 0; s < slots; ++s) pool_state_[s].store(0);
             // GPU routing hands actual misses to the bounded CPU pool. The
             // speculative next-layer host router cannot run inside a CUDA graph.
-#if defined(STRATA_POLY_QWEN4) && !defined(STRATA_GPU_METAL) && !defined(STRATA_USE_HIP)
+#if defined(STRATA_POLY_QWEN4) && !defined(STRATA_GPU_METAL)
             const char* replay = std::getenv("STRATA_POLY_QWEN4_POOL_REPLAY");
             pool_bells_ = (replay ? std::strcmp(replay, "1") == 0 : qwen4_auto_cuda_) &&
                           opt_.qwen4_mtp && paired_bells() &&
                           h_bell_ && !split_ && !ecard_ && !opt_.lock_experts && opt_.defer_rank < 0;
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(STRATA_USE_HIP)
             const char* trim = std::getenv("STRATA_POLY_QWEN4_TRIM");
             trim_ranked_ = pool_bells_ && (trim ? std::strcmp(trim, "1") == 0 : qwen4_auto_cuda_);
 #endif
             if (trim_ranked_) std::fprintf(stderr, "Qwen4 CUDA: trim mapped experts by physical RAM pressure\n");
-            if (pool_bells_) std::fprintf(stderr, "Qwen4 CUDA: bounded expert pool replay enabled\n");
+            if (pool_bells_) std::fprintf(stderr, "Qwen4 %s: bounded expert pool replay enabled\n",
+#if defined(STRATA_USE_HIP)
+                                          "HIP"
+#else
+                                          "CUDA"
+#endif
+            );
 #endif
             // The ordinary host router prefetches the next layer's top eight.
             prefetch_k_ = pool_bells_ ? 0 : 8;
